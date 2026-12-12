@@ -1,0 +1,552 @@
+<title>嘉義縣房價行情</title>
+<meta name="claude:search" content="嘉義縣實價登錄房價分析工具。分成中古屋與預售屋兩個分頁，可依鄉鎮與建物型態查看每坪單價走勢、屋齡與型態的單價對照表、預售屋成交量，以及預售屋解約件數。資料來自內政部不動產交易實價登錄開放資料，圖表為折線圖、長條圖與表格。">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<style>
+  /* 版面：單欄儀表板。頂部分頁切換，每個分頁由「篩選列 → 摘要 → 圖表 → 表格」組成。 */
+  :root {
+    --bg: #f2f5f5;
+    --surface: #ffffff;
+    --ink: #18262b;
+    --ink-2: #51636a;
+    --line: #d5dee0;
+    --grid: #e4eaec;
+    --accent: #0e6a73;
+    --accent-ink: #ffffff;
+    --c-hua: #0e6a73;
+    --c-tou: #b4691b;
+    --c-dai: #4a5bb0;
+    --c-gong: #9a4d63;
+    --c-all: #18262b;
+    --warn: #8a5a00;
+    --warn-bg: #fff3d1;
+    --bad: #b3372f;
+    --font: "Noto Sans TC", system-ui, -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f1719; --surface: #172125; --ink: #e5eef0; --ink-2: #9bb0b6;
+      --line: #2a3b40; --grid: #24343a; --accent: #4fc1cb; --accent-ink: #06282c;
+      --c-hua: #4fc1cb; --c-tou: #e3a252; --c-dai: #98a5f2; --c-gong: #e592a8; --c-all: #e5eef0;
+      --warn: #e5b955; --warn-bg: #3a2f12; --bad: #f08e86;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f1719; --surface: #172125; --ink: #e5eef0; --ink-2: #9bb0b6;
+    --line: #2a3b40; --grid: #24343a; --accent: #4fc1cb; --accent-ink: #06282c;
+    --c-hua: #4fc1cb; --c-tou: #e3a252; --c-dai: #98a5f2; --c-gong: #e592a8; --c-all: #e5eef0;
+    --warn: #e5b955; --warn-bg: #3a2f12; --bad: #f08e86;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--ink); font-family: var(--font); line-height: 1.6;
+    padding-block: 20px 56px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .wrap { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  h1 { font-size: 1.5rem; line-height: 1.25; margin: 0; letter-spacing: 0.01em; text-wrap: balance; }
+  h2 { font-size: 1.05rem; margin: 0; line-height: 1.35; }
+  p { margin: 0; }
+  .sub { color: var(--ink-2); font-size: 0.85rem; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+  .tab {
+    font: inherit; font-weight: 500; color: var(--ink-2); background: none; border: 0;
+    padding: 10px 16px; cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -1px;
+  }
+  .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+  .tab:focus-visible, select:focus-visible, .chip:focus-within, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: end; }
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .field > label, .field > .lab { font-size: 0.78rem; color: var(--ink-2); letter-spacing: 0.04em; }
+  select {
+    font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line);
+    border-radius: 6px; padding: 7px 10px; min-width: 9rem; max-width: 100%;
+  }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--line);
+    border-radius: 999px; background: var(--surface); cursor: pointer; font-size: 0.9rem; user-select: none;
+  }
+  .chip input { position: absolute; opacity: 0; pointer-events: none; }
+  .chip .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dot); border: 2px solid var(--dot); }
+  .chip:has(input:not(:checked)) { color: var(--ink-2); }
+  .chip:has(input:not(:checked)) .dot { background: transparent; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--surface); }
+  .seg button { font: inherit; font-size: 0.9rem; border: 0; background: none; color: var(--ink-2); padding: 7px 14px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+  .toggle { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; cursor: pointer; }
+  .toggle input { width: 18px; height: 18px; accent-color: var(--accent); }
+
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .panel header { display: flex; flex-direction: column; gap: 2px; }
+  .chart-box { position: relative; height: 270px; }
+  .chart-box.short { height: 210px; }
+  .notice { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 10px 12px; font-size: 0.86rem; }
+  .summary { display: flex; flex-direction: column; gap: 6px; font-size: 0.92rem; }
+  .summary b { font-weight: 700; }
+  .up { color: var(--c-hua); } .down { color: var(--bad); }
+
+  .view { display: flex; flex-direction: column; gap: 16px; }
+  .view[hidden] { display: none; }
+  .tablewrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+  th, td { padding: 8px 10px; text-align: right; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  th { font-weight: 500; color: var(--ink-2); font-size: 0.8rem; }
+  td small { display: block; color: var(--ink-2); font-size: 0.72rem; }
+  td.few { color: var(--ink-2); font-style: italic; }
+  td.few small { color: var(--warn); font-style: normal; }
+  td.heat { border-bottom-color: var(--surface); }
+
+  .foot { color: var(--ink-2); font-size: 0.78rem; display: flex; flex-direction: column; gap: 4px; }
+  .loading { color: var(--ink-2); padding: 40px 0; text-align: center; }
+  @media (max-width: 520px) {
+    h1 { font-size: 1.3rem; }
+    .tab { padding: 10px 12px; }
+    .chart-box { height: 240px; }
+    table { font-size: 0.82rem; }
+    th, td { padding: 8px 5px; }
+    th { font-size: 0.74rem; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<div class="wrap">
+  <div>
+    <h1>嘉義縣房價行情</h1>
+    <p class="sub" id="range">載入實價登錄資料中…</p>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tab-used" aria-selected="true" aria-controls="view-used">中古屋</button>
+    <button class="tab" role="tab" id="tab-presale" aria-selected="false" aria-controls="view-presale">預售屋</button>
+  </div>
+
+  <div id="loading" class="loading">資料載入中…</div>
+
+  <!-- ===== 中古屋 ===== -->
+  <section id="view-used" role="tabpanel" aria-labelledby="tab-used" hidden class="view">
+    <div class="controls">
+      <div class="field"><label for="u-town">鄉鎮市</label><select id="u-town"></select></div>
+      <div class="field"><span class="lab">建物型態</span><div class="chips" id="u-types"></div></div>
+      <div class="field"><label for="u-age">屋齡（只影響走勢圖）</label><select id="u-age"></select></div>
+      <div class="field"><span class="lab">時間單位</span>
+        <div class="seg" id="u-gran"><button data-g="q" aria-pressed="true">季</button><button data-g="h" aria-pressed="false">半年</button></div>
+      </div>
+    </div>
+    <div class="panel">
+      <header><h2>每坪單價走勢</h2><p class="sub">各期成交的中位數，萬元／坪，已扣除車位。空心點代表當期不到 10 筆，僅供參考。</p></header>
+      <div class="chart-box"><canvas id="u-trend" aria-label="中古屋每坪單價走勢圖"></canvas></div>
+      <div class="summary" id="u-summary"></div>
+    </div>
+    <div class="panel">
+      <header><h2>屋齡 × 建物型態</h2><p class="sub" id="u-heat-sub"></p></header>
+      <div class="tablewrap"><table id="u-heat"></table></div>
+      <p class="sub">透天厝的總價包含土地，單價不能直接和華廈、大樓比較。</p>
+    </div>
+  </section>
+
+  <!-- ===== 預售屋 ===== -->
+  <section id="view-presale" role="tabpanel" aria-labelledby="tab-presale" hidden class="view">
+    <div class="controls">
+      <div class="field"><label for="p-town">鄉鎮市</label><select id="p-town"></select></div>
+      <div class="field"><label for="p-type">建物型態</label><select id="p-type"></select></div>
+      <div class="field"><span class="lab">時間單位</span>
+        <div class="seg" id="p-gran"><button data-g="q" aria-pressed="true">季</button><button data-g="h" aria-pressed="false">半年</button></div>
+      </div>
+      <label class="toggle"><input type="checkbox" id="p-excl" checked><span id="p-excl-label"></span></label>
+    </div>
+    <div class="notice" id="p-notice" hidden></div>
+    <div class="panel">
+      <header><h2>預售屋每坪單價走勢</h2><p class="sub">實線是預售屋，虛線是同條件的 0–5 年中古屋。萬元／坪，已扣除車位，已解約的交易不計入。</p></header>
+      <div class="chart-box"><canvas id="p-trend" aria-label="預售屋每坪單價走勢圖"></canvas></div>
+      <div class="summary" id="p-summary"></div>
+    </div>
+    <div class="panel">
+      <header><h2>成交量與活躍建案數</h2><p class="sub">預售屋在簽約後 30 天內申報，成交量的變化比價格更能看出市場冷熱。</p></header>
+      <div class="chart-box short"><canvas id="p-volume" aria-label="預售屋成交量與活躍建案數"></canvas></div>
+    </div>
+    <div class="panel">
+      <header><h2>預售屋與新成屋對照</h2><p class="sub" id="p-cmp-sub"></p></header>
+      <div class="tablewrap"><table id="p-cmp"></table></div>
+    </div>
+    <div class="panel">
+      <header><h2>解約情形</h2><p class="sub">只統計申報的解約。112 年 7 月 1 日以前的解約不須申報，實際解約率會比這裡高。</p></header>
+      <div class="summary" id="c-summary"></div>
+      <div class="chart-box short"><canvas id="c-days" aria-label="簽約到解約的天數分布"></canvas></div>
+      <div class="tablewrap"><table id="c-table"></table></div>
+    </div>
+  </section>
+
+  <div class="foot" id="foot"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+(function () {
+  'use strict';
+  var MIN_N = 10;                       // 少於這個筆數的格子標示為樣本少
+  var START_Q = '112Q4';                // 112Q4 以前每季不到 20 筆，不納入圖表
+  var TYPE_VAR = { '華廈': '--c-hua', '透天厝': '--c-tou', '住宅大樓': '--c-dai', '公寓': '--c-gong' };
+  var AGE_BANDS = [['0–5 年', 0, 5], ['5–10 年', 6, 10], ['10–20 年', 11, 20], ['20–30 年', 21, 30], ['30 年以上', 31, 999]];
+  var USED_TYPES = ['住宅大樓', '華廈', '公寓', '透天厝'];
+
+  var used = [], pre = [], meta = null, charts = {};
+  var S = {
+    tab: 'used',
+    u: { town: '全縣', age: 'all', types: { '華廈': true, '透天厝': true, '住宅大樓': false, '公寓': false }, g: 'q' },
+    p: { town: '全縣', type: '全部', excl: true, g: 'q' }
+  };
+
+  function $(s) { return document.querySelector(s); }
+  function css(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+  function median(a) {
+    if (!a.length) return null;
+    var s = a.slice().sort(function (x, y) { return x - y; }), m = s.length >> 1;
+    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+  }
+  function wan(v) { return v == null ? '—' : (v / 10000).toFixed(1); }
+  function group(arr, fn) {
+    var o = {};
+    arr.forEach(function (x) { var k = fn(x); (o[k] = o[k] || []).push(x); });
+    return o;
+  }
+  function pk(q, g) {                    // 取得期別標籤：113Q2 或 113H1
+    if (g === 'q') return q;
+    return q.slice(0, 3) + 'H' + (parseInt(q.slice(4), 10) <= 2 ? 1 : 2);
+  }
+  function periodList(g) {               // 從 START_Q 到資料最後一季，補齊沒有成交的期別
+    var last = meta.lastQ, out = [], y, n;
+    for (y = 112; y <= parseInt(last.slice(0, 3), 10); y++) {
+      for (n = 1; n <= 4; n++) {
+        var q = y + 'Q' + n;
+        if (q < START_Q || q > last) continue;
+        var k = pk(q, g);
+        if (out.indexOf(k) < 0) out.push(k);
+      }
+    }
+    return out;
+  }
+  function lastPeriod(g) { return pk(meta.lastQ, g); }
+  function label(p, g) { return p === lastPeriod(g) ? p + '*' : p; }
+  function fillOptions(sel, items, cur) {
+    sel.innerHTML = items.map(function (t) {
+      return '<option value="' + t[0] + '"' + (t[0] === cur ? ' selected' : '') + '>' + t[1] + '</option>';
+    }).join('');
+  }
+  function townOptions(rows) {
+    var c = {};
+    rows.forEach(function (r) { c[r.d] = (c[r.d] || 0) + 1; });
+    var names = Object.keys(c).sort(function (a, b) { return c[b] - c[a]; });
+    return [['全縣', '全縣（' + rows.length + ' 筆）']].concat(names.map(function (n) { return [n, n + '（' + c[n] + ' 筆）']; }));
+  }
+
+  /* ---------- 圖表 ---------- */
+  function themeChart() {
+    Chart.defaults.font.family = css('--font');
+    Chart.defaults.color = css('--ink-2');
+    Chart.defaults.borderColor = css('--grid');
+  }
+  function make(id, cfg) {
+    if (charts[id]) charts[id].destroy();
+    cfg.options = cfg.options || {};
+    cfg.options.responsive = true;
+    cfg.options.maintainAspectRatio = false;
+    charts[id] = new Chart(document.getElementById(id), cfg);
+  }
+  function lineOpts(yTitle) {
+    return {
+      interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { labels: { boxWidth: 12, usePointStyle: true } } },
+      scales: {
+        x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 8 } },
+        y: { title: { display: true, text: yTitle }, grace: '8%' }
+      }
+    };
+  }
+  function lineSet(name, color, pts, dashed) {
+    return {
+      label: name, data: pts.map(function (p) { return p.v; }), borderColor: color, backgroundColor: color,
+      borderWidth: 2.5, tension: 0.25, spanGaps: true, borderDash: dashed ? [6, 5] : [],
+      pointRadius: 4, pointHoverRadius: 6, pointBorderWidth: 2,
+      pointBackgroundColor: pts.map(function (p) { return p.n >= MIN_N ? color : css('--surface'); }),
+      pointBorderColor: color, _n: pts.map(function (p) { return p.n; })
+    };
+  }
+  function tipLabel(ctx) {
+    var n = ctx.dataset._n[ctx.dataIndex];
+    if (ctx.parsed.y == null) return null;
+    return ctx.dataset.label + '：' + ctx.parsed.y.toFixed(1) + ' 萬/坪（' + n + ' 筆' + (n < MIN_N ? '，樣本少' : '') + '）';
+  }
+  function series(rows, periods, g) {      // 每期的中位數與筆數
+    var by = group(rows, function (r) { return pk(r.q, g); });
+    return periods.map(function (p) {
+      var a = (by[p] || []).map(function (r) { return r.p; });
+      return { v: a.length ? +(median(a) / 10000).toFixed(2) : null, n: a.length };
+    });
+  }
+
+  /* ---------- 中古屋 ---------- */
+  function usedRows(withAge) {
+    var u = S.u;
+    return used.filter(function (r) {
+      if (r.q < START_Q || (u.town !== '全縣' && r.d !== u.town)) return false;
+      if (withAge && u.age === 'new') return r.a <= 10;
+      if (withAge && u.age === 'old') return r.a > 10;
+      return true;
+    });
+  }
+  function renderUsed() {
+    var u = S.u, g = u.g, rows = usedRows(true), periods = periodList(g);
+    var types = USED_TYPES.filter(function (t) { return u.types[t]; });
+    var sets = types.map(function (t) {
+      var pts = series(rows.filter(function (r) { return r.t === t; }), periods, g);
+      var ds = lineSet(t, css(TYPE_VAR[t]), pts, false);
+      ds._pts = pts; return ds;
+    });
+    themeChart();
+    var o = lineOpts('萬元／坪');
+    o.plugins.tooltip = { callbacks: { label: tipLabel } };
+    make('u-trend', { type: 'line', data: { labels: periods.map(function (p) { return label(p, g); }), datasets: sets }, options: o });
+
+    // 趨勢摘要：各型態「最早」與「最近」一個完整半年（樣本 ≥ 10 筆）比較
+    var half = periodList('h'), lastH = lastPeriod('h');
+    var complete = half.filter(function (p) { return p !== lastH; });
+    var html = [];
+    types.forEach(function (t) {
+      var pts = series(rows.filter(function (r) { return r.t === t; }), complete, 'h');
+      var ok = complete.map(function (p, i) { return { p: p, v: pts[i].v, n: pts[i].n }; }).filter(function (x) { return x.n >= MIN_N; });
+      if (ok.length < 2) { html.push('<p><b>' + t + '</b>：樣本不足，無法比較走勢。</p>'); return; }
+      var a = ok[0], b = ok[ok.length - 1], ch = (b.v / a.v - 1) * 100;
+      html.push('<p><b>' + t + '</b>：' + a.p + ' ' + a.v.toFixed(1) + ' → ' + b.p + ' ' + b.v.toFixed(1) +
+        ' 萬/坪，<span class="' + (ch >= 0 ? 'up' : 'down') + '">' + (ch >= 0 ? '+' : '') + ch.toFixed(0) + '%</span>' +
+        '（兩期各 ' + a.n + '、' + b.n + ' 筆）</p>');
+    });
+    if (!types.length) html.push('<p class="sub">請至少選擇一種建物型態。</p>');
+    if (u.age === 'all') html.push('<p class="sub">屋齡全部合計時，新屋占比變多也會拉高中位數。要看同屋齡的漲跌，請改選「10 年內」或「10 年以上」。</p>');
+    html.push('<p class="sub">* ' + lastPeriod(g) + ' 資料尚未齊全，中古屋以登記完成後才申報，最近一期的筆數偏少。</p>');
+    $('#u-summary').innerHTML = html.join('');
+    renderHeat(usedRows(false));
+  }
+  function renderHeat(rows) {
+    var cells = {}, vals = [];
+    AGE_BANDS.forEach(function (b, bi) {
+      USED_TYPES.forEach(function (t) {
+        var a = rows.filter(function (r) { return r.t === t && r.a >= b[1] && r.a <= b[2]; }).map(function (r) { return r.p; });
+        var v = median(a);
+        cells[bi + '|' + t] = { v: v, n: a.length };
+        if (a.length >= MIN_N) vals.push(v);
+      });
+    });
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+    var h = '<thead><tr><th>屋齡</th>' + USED_TYPES.map(function (t) { return '<th>' + t + '</th>'; }).join('') + '</tr></thead><tbody>';
+    AGE_BANDS.forEach(function (b, bi) {
+      h += '<tr><td>' + b[0] + '</td>';
+      USED_TYPES.forEach(function (t) {
+        var c = cells[bi + '|' + t];
+        if (!c.n) { h += '<td class="few">—</td>'; return; }
+        if (c.n < MIN_N) { h += '<td class="few num">' + wan(c.v) + '<small>僅 ' + c.n + ' 筆</small></td>'; return; }
+        var pct = hi > lo ? 8 + 52 * (c.v - lo) / (hi - lo) : 30;
+        h += '<td class="heat num" style="background:color-mix(in srgb, var(--accent) ' + pct.toFixed(0) + '%, var(--surface))"><b>' + wan(c.v) + '</b><small>' + c.n + ' 筆</small></td>';
+      });
+      h += '</tr>';
+    });
+    $('#u-heat').innerHTML = h + '</tbody>';
+    $('#u-heat-sub').textContent = (S.u.town === '全縣' ? '全縣' : S.u.town) + '，' + START_Q + ' 起的交易，中位數（萬元／坪）與筆數。';
+  }
+
+  /* ---------- 預售屋 ---------- */
+  function bigProject() {
+    var c = {};
+    pre.forEach(function (r) { if (r.c === 0) { var k = r.d + '|' + r.n; c[k] = (c[k] || 0) + 1; } });
+    var best = null;
+    Object.keys(c).forEach(function (k) { if (!best || c[k] > c[best]) best = k; });
+    return { key: best, n: c[best], name: best.split('|')[1] };
+  }
+  function preFilter(extra) {
+    var p = S.p, big = meta.big;
+    return pre.filter(function (r) {
+      if (r.q < START_Q) return false;
+      if (p.town !== '全縣' && r.d !== p.town) return false;
+      if (p.type !== '全部' && r.t !== p.type) return false;
+      return extra ? extra(r) : true;
+    });
+  }
+  function renderPresale() {
+    var p = S.p, g = p.g, big = meta.big;
+    var priced = preFilter(function (r) { return r.c === 0 && !(p.excl && r.d + '|' + r.n === big.key); });
+    var periods = periodList(g), lab = periods.map(function (x) { return label(x, g); });
+    themeChart();
+
+    // 預售 vs 同條件新成屋（0–5 年）
+    var newUsed = used.filter(function (r) {
+      return r.q >= START_Q && r.a <= 5 && (p.town === '全縣' || r.d === p.town) && (p.type === '全部' || r.t === p.type);
+    });
+    var preSer = series(priced, periods, g), newSer = series(newUsed, periods, g);
+    var o = lineOpts('萬元／坪');
+    o.plugins.tooltip = { callbacks: { label: tipLabel } };
+    make('p-trend', { type: 'line', data: { labels: lab, datasets: [
+      lineSet('預售屋', css('--accent'), preSer, false),
+      lineSet('新成屋（0–5 年中古）', css('--c-tou'), newSer, true)
+    ] }, options: o });
+
+    // 摘要：以年度比較，避開單季太少的問題
+    var yrs = group(priced, function (r) { return r.y; }), html = [];
+    var yk = Object.keys(yrs).sort();
+    var line = yk.map(function (y) {
+      var a = yrs[y].map(function (r) { return r.p; });
+      return '<b>' + y + ' 年</b> ' + wan(median(a)) + ' 萬（' + a.length + ' 筆）';
+    });
+    html.push('<p>各年度中位數：' + (line.length ? line.join('；') : '沒有符合條件的資料') + '。</p>');
+    html.push('<p class="sub">* ' + lastPeriod(g) + ' 資料尚未齊全；112 年只含第 4 季。</p>');
+    $('#p-summary').innerHTML = html.join('');
+
+    var notice = $('#p-notice');
+    if (p.excl) { notice.hidden = false; notice.textContent = '目前已排除「' + big.name + '」一案（' + big.n + ' 筆，全縣預售屋有三成來自這一案）。不排除的話，113 年上半年的走勢會被這一案拉高。'; }
+    else { notice.hidden = false; notice.textContent = '目前包含「' + big.name + '」一案的 ' + big.n + ' 筆交易，113 年上半年的中位數主要由這一案決定。'; }
+
+    // 成交量與活躍建案數
+    var by = group(priced, function (r) { return pk(r.q, g); });
+    var vol = periods.map(function (k) { return (by[k] || []).length; });
+    var prj = periods.map(function (k) {
+      var s = {}; (by[k] || []).forEach(function (r) { s[r.d + '|' + r.n] = 1; }); return Object.keys(s).length;
+    });
+    make('p-volume', { data: { labels: lab, datasets: [
+      { type: 'bar', label: '成交筆數', data: vol, backgroundColor: css('--accent'), borderRadius: 3, yAxisID: 'y', order: 2 },
+      { type: 'line', label: '活躍建案數', data: prj, borderColor: css('--c-tou'), backgroundColor: css('--c-tou'), borderWidth: 2.5, pointRadius: 3.5, tension: 0.25, yAxisID: 'y2', order: 1 }
+    ] }, options: {
+      interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { labels: { boxWidth: 12, usePointStyle: true } } },
+      scales: {
+        x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 8 } },
+        y: { beginAtZero: true, title: { display: true, text: '筆數' } },
+        y2: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false }, title: { display: true, text: '建案數' } }
+      }
+    } });
+
+    // 對照表
+    var types = p.type === '全部' ? ['住宅大樓', '華廈', '透天厝'] : [p.type];
+    var h = '<thead><tr><th>型態</th><th>預售屋</th><th>新成屋 0–5 年</th><th>差距</th></tr></thead><tbody>';
+    types.forEach(function (t) {
+      var a = priced.filter(function (r) { return r.t === t; }).map(function (r) { return r.p; });
+      var b = newUsed.filter(function (r) { return r.t === t; }).map(function (r) { return r.p; });
+      var ma = median(a), mb = median(b), diff = '—';
+      if (a.length >= MIN_N && b.length >= MIN_N) {
+        var d = (ma / mb - 1) * 100; diff = '<span class="' + (d >= 0 ? 'up' : 'down') + '">' + (d >= 0 ? '+' : '') + d.toFixed(0) + '%</span>';
+      } else if (a.length && b.length) diff = '<span class="sub">樣本少</span>';
+      h += '<tr><td>' + t + '</td><td class="num">' + wan(ma) + '<small>' + a.length + ' 筆</small></td><td class="num">' + wan(mb) + '<small>' + b.length + ' 筆</small></td><td class="num">' + diff + '</td></tr>';
+    });
+    $('#p-cmp').innerHTML = h + '</tbody>';
+    $('#p-cmp-sub').textContent = START_Q + ' 起，中位數（萬元／坪）與筆數。新成屋指 0–5 年的中古屋成交，通常位置與規格不同，只作價位參考。';
+    renderCancel();
+  }
+
+  function renderCancel() {
+    var all = preFilter();                         // 解約指標不排除任何建案
+    var canc = all.filter(function (r) { return r.c === 1; });
+    var rate = all.length ? canc.length / all.length * 100 : 0;
+    var days = canc.map(function (r) { return r.g; });
+    var parts = ['<p><b>' + canc.length + ' 筆</b>解約，占申報的 ' + all.length + ' 筆預售屋交易的 <b>' + rate.toFixed(1) + '%</b>' +
+      (days.length ? '；簽約到解約的中位數是 <b>' + Math.round(median(days)) + ' 天</b>。' : '。') + '</p>'];
+    $('#c-summary').innerHTML = parts.join('');
+
+    var buckets = [['≤30天', 0, 30], ['31–90', 31, 90], ['91–180', 91, 180], ['181–365', 181, 365], ['>1年', 366, 99999]];
+    var cnt = buckets.map(function (b) { return days.filter(function (d) { return d >= b[1] && d <= b[2]; }).length; });
+    make('c-days', { type: 'bar', data: { labels: buckets.map(function (b) { return b[0]; }), datasets: [
+      { label: '解約筆數', data: cnt, backgroundColor: css('--c-gong'), borderRadius: 3 }
+    ] }, options: {
+      plugins: { legend: { display: false } },
+      scales: { x: { grid: { display: false }, title: { display: true, text: '簽約到解約的天數' } }, y: { beginAtZero: true, ticks: { precision: 0 }, title: { display: true, text: '筆數' } } }
+    } });
+
+    var proj = {};
+    all.forEach(function (r) {
+      var k = r.d + '|' + r.n, o = proj[k] = proj[k] || { d: r.d, n: r.n, tot: 0, c: 0, g: [] };
+      o.tot++; if (r.c === 1) { o.c++; o.g.push(r.g); }
+    });
+    var list = Object.keys(proj).map(function (k) { return proj[k]; }).filter(function (o) { return o.c > 0; })
+      .sort(function (a, b) { return b.c - a.c || b.c / b.tot - a.c / a.tot; }).slice(0, 8);
+    var h = '<thead><tr><th>建案</th><th>解約</th><th>申報</th><th>解約率</th><th>中位天數</th></tr></thead><tbody>';
+    list.forEach(function (o) {
+      h += '<tr><td>' + o.n + '<small>' + o.d + '</small></td><td class="num">' + o.c + '</td><td class="num">' + o.tot + '</td>' +
+        '<td class="num ' + (o.tot < 20 ? 'few' : '') + '">' + (o.c / o.tot * 100).toFixed(0) + '%' + (o.tot < 20 ? '<small>筆數少</small>' : '') + '</td>' +
+        '<td class="num">' + Math.round(median(o.g)) + '</td></tr>';
+    });
+    if (!list.length) h += '<tr><td colspan="5" class="few">這個篩選條件下沒有解約紀錄。</td></tr>';
+    $('#c-table').innerHTML = h + '</tbody>';
+  }
+
+  /* ---------- 控制項與分頁 ---------- */
+  function setTab(t) {
+    S.tab = t;
+    ['used', 'presale'].forEach(function (k) {
+      $('#tab-' + k).setAttribute('aria-selected', k === t ? 'true' : 'false');
+      $('#view-' + k).hidden = k !== t;
+    });
+    if (location.hash !== '#' + t) history.replaceState(null, '', '#' + t);
+    render();
+  }
+  function render() { if (!meta) return; if (S.tab === 'used') renderUsed(); else renderPresale(); }
+  function bindSeg(id, key) {
+    $(id).addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      S[key].g = b.dataset.g;
+      Array.prototype.forEach.call($(id).children, function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+      render();
+    });
+  }
+  function setup() {
+    fillOptions($('#u-town'), townOptions(used.filter(function (r) { return r.q >= START_Q; })), S.u.town);
+    var tp = pre.filter(function (r) { return r.q >= START_Q; });
+    fillOptions($('#u-age'), [['all', '全部'], ['new', '10 年內'], ['old', '10 年以上']], S.u.age);
+    fillOptions($('#p-town'), townOptions(tp), S.p.town);
+    fillOptions($('#p-type'), [['全部', '全部'], ['住宅大樓', '住宅大樓'], ['華廈', '華廈'], ['透天厝', '透天厝']], S.p.type);
+    $('#u-types').innerHTML = USED_TYPES.map(function (t) {
+      return '<label class="chip" style="--dot:var(' + TYPE_VAR[t] + ')"><input type="checkbox" value="' + t + '"' + (S.u.types[t] ? ' checked' : '') + '><span class="dot"></span>' + t + '</label>';
+    }).join('');
+    $('#u-town').addEventListener('change', function (e) { S.u.town = e.target.value; render(); });
+    $('#u-age').addEventListener('change', function (e) { S.u.age = e.target.value; render(); });
+    $('#u-types').addEventListener('change', function (e) { S.u.types[e.target.value] = e.target.checked; render(); });
+    $('#p-town').addEventListener('change', function (e) { S.p.town = e.target.value; render(); });
+    $('#p-type').addEventListener('change', function (e) { S.p.type = e.target.value; render(); });
+    $('#p-excl').addEventListener('change', function (e) { S.p.excl = e.target.checked; render(); });
+    $('#p-excl-label').textContent = '排除最大單一建案（' + meta.big.name + '，' + meta.big.n + ' 筆）';
+    bindSeg('#u-gran', 'u'); bindSeg('#p-gran', 'p');
+    $('#tab-used').addEventListener('click', function () { setTab('used'); });
+    $('#tab-presale').addEventListener('click', function () { setTab('presale'); });
+    window.addEventListener('hashchange', function () {
+      var t = location.hash.replace('#', ''); if ((t === 'used' || t === 'presale') && t !== S.tab) setTab(t);
+    });
+    // 切換淺色/深色時重畫圖表
+    var rr = function () { setTimeout(render, 30); };
+    if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', rr);
+    new MutationObserver(rr).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  }
+
+  function load(url) { return fetch(url).then(function (r) { if (!r.ok) throw new Error(url + ' ' + r.status); return r.json(); }); }
+  Promise.all([load('used.json'), load('presale.json'), load('meta.json')]).then(function (res) {
+    used = res[0]; pre = res[1];
+    var qs = used.concat(pre).map(function (r) { return r.q; }).sort();
+    meta = { lastQ: qs[qs.length - 1], info: res[2] };
+    meta.big = bigProject();
+    $('#loading').hidden = true;
+    var qa = res[2].quarters;
+    $('#range').textContent = '內政部實價登錄，' + qa[0] + ' 至 ' + qa[qa.length - 1] + ' 季發布的資料，圖表自 ' + START_Q + ' 起。';
+    $('#foot').innerHTML =
+      '<p>資料：內政部不動產交易實價登錄批次資料（政府資料開放授權條款第 1 版）。單價為（總價 − 車位總價）÷（建物面積 − 車位面積），1 坪 = 3.3058 平方公尺。</p>' +
+      '<p>已排除親友交易、預售屋分件登記、未登記建物、增建、含裝潢家電費等特殊備註，並剔除過高的極端值；樣本少於 ' + MIN_N + ' 筆的數字僅供參考。部分建案名稱的罕用字在原始資料中已顯示為問號。</p>';
+    setup();
+    var h = location.hash.replace('#', '');
+    setTab(h === 'presale' ? 'presale' : 'used');
+  }).catch(function (e) {
+    $('#loading').textContent = '資料載入失敗：' + e.message + '。請確認 used.json、presale.json、meta.json 與網頁放在同一個資料夾。';
+  });
+})();
+</script>
